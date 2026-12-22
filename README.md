@@ -1,313 +1,69 @@
-# Little Lemon API Documentation
+# Little Lemon: restaurant site and API
 
-## Overview
+Practice project from the Meta Back-End Developer certificate. A Django site for a fictional restaurant, with a menu, table bookings and a REST API for
+carts and orders with customer, manager and delivery roles.
 
+## What it does
 
-The Little Lemon is a Django REST Framework-based backend system designed to streamline restaurant operations. It provides endpoints for managing user roles, menu items, orders, and carts. This API ensures secure role-based access for Customers, Delivery Crew, Managers, and Admins, supporting essential features such as authentication, filtering, sorting, and throttling.
+- Web pages for the menu, booking a table and the list of reservations
+- One booking per time slot, enforced in the database
+- A REST API with token login and permissions for each role
+- Filtering, sorting and rate limits on the API
 
+## Run it
 
+You need Python 3.12.
 
-
--------------------------------------------------
-
-## Installation and Setup
-#### Prerequisites:
-1- Python 3.9+
-
-2- Django 5.1+
-
-3- Django REST Framework
-
-4- Mysql (optional, based on your configuration)
-
-<br>
-
-**Steps to Setup :**
-
-1- Clone the repository:
-``` bash
-    git clone <https://github.com/yousefmfawzy/littlelemon.git>
-    cd LittleLemon
-```
-
-2- Install dependencies:
-``` bash
-    pip install -r requirements.txt
-```
-
-3- Run migrations:
-``` bash
-    python manage.py migrate
-```
-
-4- Create a superuser for admin access:
-``` bash
-    python manage.py createsuperuser
-```
-
-5- Start the development server:
-``` bash
-    python manage.py runserver
-```
-
-------------------------------------------
-**API Endpoints**
-
-## **Authentication and User Management**
-
-
-| Endpoint                         | Method | Role  | Description                     |
-|----------------------------------|--------|-------|---------------------------------|
-| `/api/users`          | POST   | Public  | Register a new user.                 |
-| `/api/users/me`       | GET    | Any Authenticated User | Get details of the current user. |
-| `/api/users/<id>/groups/`          | POST   | Admin | Assign a user to a group        |
-| `/api/users/<id>/groups/ `        | DELETE | Admin | Remove a user from a group      |
-| `/api/groups/manager/users/`       | GET    | Admin | List all managers               |
-| `/api/groups/delivery-crew/users/` | GET    | Admin | List all delivery crew members  |
-| `/auth/token/login/  ` | POST | Admin | Generate Token by usernaem and password | 
-
-----------------------------------------------------------
-## Booking System
-
-### Endpoints
-
-| Endpoint      | Method | Role     | Description         |
-|--------------|--------|---------|---------------------|
-| `/api/book/` | GET    | Staff   | Retrieve bookings  |
-| `/api/book/` | POST   | Customer | Create new booking |
-| `/api/book/` | DELETE | Staff   | Delete booking     |
-|              |        |         |                     |
-
-#### **Booking**
-Tracks restaurant reservations with unique slot constraints.
-
-- **Fields:** `first_name`, `reservation_date`, `reservation_slot`
-- **Validation:** Unique reservation per time slot
-
-----------------------------------------------------------
-### **Category Endpoints**
-| Endpoint              | Method | Role    | Description                  |
-|-----------------------|--------|---------|------------------------------|
-| `/api/categories`     | GET    | Public  | List all categories.         |
-| `api/categories/`     |  POST  | Admin   | Add a new category           |
-| `api/categories/`     | DELETE | Admin   | Remove a category            |
-
------------
-
-### **Menu Management**
-
-| Endpoint                | Method        | Role     | Description                  |
-|-------------------------|---------------|----------|------------------------------|
-| `/api/menu-items/`      | GET           | Public   | List all menu items.         |
-| `/api/menu-items/`      | POST          | Manager  | Add a new menu item.         |
-| `/api/menu-items/<id>/` | GET           | Public   | Retrieve a menu item by ID.  |
-| `/api/menu-items/<id>/` | PUT, DELETE   | Manager  | Update or delete a menu item.|
-|||||
-
-
-Features:
-Filtering and Sorting: Filter by title, price, category, or featured status.
 ```bash
-GET /api/menu-items/?category=Beverages&ordering=-price
+git clone https://github.com/yousefmfawzy/littlelemon.git
+cd littlelemon
+python -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
 ```
- ----------------------------------------------------------
 
-### **Cart Operations**
+It uses SQLite by default. For MySQL, install `mysqlclient` and set `DB_NAME`, `DB_USER` and
+`DB_PASSWORD`.
 
-| Endpoint                                  | Method |  Role     |   Description                |
-|-------------------------------------------|--------|-----------|------------------------------|
-| `/api/users/carts/menu-item/<menu_id>/`   | POST   | Customer  | Add a menu item to the cart. |
-| `/api/users/carts/me/`                    | GET    | Customer  | View all items in the cart.  |
-| `/api/users/carts/me/`                    | DELETE | Customer  | Clear all items in the cart. |
+## API
 
+| Endpoint | Method | Who | Purpose |
+|---|---|---|---|
+| `/api/users/` | POST | everyone | Register |
+| `/api/users/me/` | GET | logged in | Own account |
+| `/auth/token/login/` | POST | everyone | Get a token |
+| `/api/groups/manager/users/`, `/api/groups/delivery-crew/users/` | GET | admin | List the members |
+| `/api/users/<id>/groups/` | POST, DELETE | admin | Add a user to a group or remove them (`group_name`) |
+| `/api/categories/` | GET | everyone | List categories |
+| `/api/categories/` | POST, DELETE | manager | Add or delete a category |
+| `/api/menu-items/` | GET | everyone | List, filter and sort, for example `?category=1&ordering=price` |
+| `/api/menu-items/` | POST | manager | Add an item |
+| `/api/menu-items/<id>/` | GET | everyone | One item |
+| `/api/menu-items/<id>/` | PUT, PATCH, DELETE | manager | Change or delete an item |
+| `/api/users/carts/menu-item/<id>/` | POST | logged in | Add an item to the cart (`quantity`) |
+| `/api/users/carts/me/` | GET | logged in | Show the cart |
+| `/api/users/carts/me/flush/` | DELETE | logged in | Empty the cart |
+| `/api/orders/` | GET, POST | logged in | List orders, or order what is in the cart |
+| `/api/orders/<id>/` | GET, PUT, PATCH, DELETE | depends on the role | Read, change, assign or deliver an order |
+| `/api/book/` | POST | everyone | Book a table |
+| `/api/book/` | GET | staff, or anyone with `?first_name=` | List bookings |
+| `/api/book/` | DELETE | staff | Delete the bookings under a name |
 
-----------------------------------------------------------
+Send the token as `Authorization: Token <token>`. Managers see all orders and assign them to the
+delivery crew; the delivery crew sees its own orders and marks them delivered; customers see their
+own orders. Logged-in users can send 20 requests a minute and everyone else 10.
 
-### **Order Management**
+The project uses two groups, `manager` and `delivery-crew`. Create them in the admin at `/admin/`.
 
-| Endpoint              | Method            | Role                          | Description                  |
-|------------------     |---------------    |----------------------         |------------------------------|
-| `/api/orders/`        | GET, POST         | Customer                      |Place an order or view orders |
-| `/api/orders/<id>/`   | GET, PUT, DELETE  |Customer,manager,delivery-crew | Manage a specific order.    |
+`Insomnia_2025-01-30` is an Insomnia export with sample requests.
 
-#### Order Status
-- 0: Delivery in Progress
-- 1: Delivered
+## Tests
 
-#### Role-Specific Actions
-- Customer: Place orders, view their orders.
-- Manager: View all orders, assign delivery crew.
-- Delivery Crew: View assigned orders, update status.
-
---------------------------
-## **Models Overview**
-
-### **Category**
-- **Fields:**
-  - `slug`: Unique identifier for the category.
-  - `title`: Unique, descriptive title.
-  
-### **MenuItem**
-- **Fields:**
-  - `title`: Name of the menu item.
-  - `price`: Cost of the item.
-  - `featured`: Boolean to highlight items.
-  - `category`: ForeignKey to Category.
-
-### **Cart**
-- **Fields:**
-  - `user`: Associated user.
-  - `menuitem`: Associated menu item.
-  - `quantity`: Quantity added.
-  - `unit_price`: Price per unit.
-  - `price`: Total price.
-
-### **Order**
-- **Fields:**
-  - `user`: Customer placing the order.
-  - `delivery_crew`: Assigned delivery crew.
-  - `status`: Boolean for delivery status.
-  - `items`: Related `OrderItem` objects.
-
-### **OrderItem**
-- **Fields:**
-  - `order`: Associated order.
-  - `menuitem`: Menu item in the order.
-  - `quantity`: Number of units.
-  - `unit_price`: Price per unit.
-  - `price`: Total price.
-
-
---------------
-### **Permissions**
-
-| Role            | Access Description                                      |
-|------------------|--------------------------------------------------------|
-| **Public**       | Can view menu items.                                   |
-| **Customer**     | Can manage their cart, place orders, and view their orders. |
-| **Manager**      | Can manage menu items and assign orders to delivery crew. |
-| **Delivery Crew**| Can view assigned orders and update their status.      |
-| **Admin**        | Can manage users and groups.                           |
-
-------------------------
-**HTTP Status Codes**
-| Code | Description                              |
-|------|------------------------------------------|
-| 200  | Successful operation.                    |
-| 201  | Resource created successfully.           |
-| 400  | Bad request.                             |
-| 401  | Authentication required.                 |
-| 403  | Forbidden. Insufficient permissions.     |
-| 404  | Resource not found.                      |
-| 500  | Internal server error.                   |
-----------------------------
-### Throttling
-- Authenticated Users: 20 requests/minute
-- Anonymous Users: 10 requests/minute
--------------------------
-### Admin Features
-- View and manage menu items, categories, users, orders, and carts via the admin panel.
-
----------------------------------
----------------------------------
-
-
-## Unit Tests
-
-The project includes unit tests for the **Restaurant App** and **Little Lemon API**, covering models, forms, and views.
-
-### **Restaurant App Tests**
-Located in the `restaurant/tests/` directory:
-
-- **`test_forms.py`**: Tests for form validation.
-  - ✅ Valid form submissions
-  - ❌ Missing required fields
-  - ❌ Invalid reservation dates
-  - ❌ Negative reservation slots
-
-- **`test_models.py`**: Tests for database models.
-  - ✅ `Menu` model string representation
-  - ✅ `Category` model string representation
-  - ✅ `Booking` model string representation
-
-- **`test_views.py`**: Tests for application views.
-  - ✅ Home page loads correctly
-  - ✅ About page loads correctly
-  - ✅ Menu page displays items properly
-
----
-
-### **Little Lemon API Tests**
-Located in the `LittleLemonAPI/tests/` directory:
-
-- **`test_models.py`**: Unit tests for API models.
-  - ✅ `Cart` model stores user-cart relationships correctly
-  - ✅ `Order` model supports delivery crew assignment
-  - ✅ `OrderItem` model maintains order details
-
----
-
-### **Running Unit Tests**
-Run all tests using the following command:
 ```bash
 python manage.py test
 ```
 
----------------------------------
-
-## Security Features
-
-- **JWT Authentication** with refresh tokens
-- **Role-based access control**
-- **Password validation rules**
-- **CSRF protection** for web forms
-- **Request throttling:**
-  - 20 requests/min for authenticated users
-  - 10 requests/min for anonymous users
-
----
-
-## Frontend Features
-
-- **Responsive booking system**
-- **Dynamic menu display**
-- **User authentication flow**
-- **Real-time reservation availability**
-- **Admin dashboard integration**
-
----
-
-## Updated Pre-Configured Users
-
-| Username  | Role           | Access Level         | Token Example          |
-|-----------|--------------|---------------------|------------------------|
-| manager   | Superuser     | Full permissions    | `f9e4e35ec3c...` |
-| delivery  | Delivery Crew | Order management    | `83ab31a96f...` |
-| customer  | Regular User  | Personal orders     | `e04baf0132...` |
-
-> **Security Note:** Always change default passwords in production environments.
-
----
-
-## Deployment Notes
-
-- Set `DEBUG = False` in production
-- Configure proper **database settings**
-- Set up **HTTPS** with a valid SSL certificate
-- Use **environment variables** for secrets
-- Implement proper **CORS configuration**
-
----
-
-## Contributors
-
-- **Yousef Fawzy** - Backend Developer  
-  📧 [youseffawzy249@gmail.com](mailto:youseffawzy249@gmail.com)  
-  🔗 [LinkedIn : in/yousefmfawzy/](https://www.linkedin.com/in/yousefmfawzy/)
-
-
-
-
-
-
-
+They cover the booking form, the pages, the models, cart and order totals, and the role checks.

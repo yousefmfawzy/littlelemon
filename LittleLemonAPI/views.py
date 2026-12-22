@@ -63,6 +63,9 @@ class book(RetrieveUpdateDestroyAPIView):
         
         
     def delete (self,request):
+        if not request.user.is_staff:
+            return Response({"message": "Only staff can delete bookings"}, status=status.HTTP_403_FORBIDDEN)
+
         first_name = request.data.get("first_name")  # Use query_params for GET requests
         if not first_name:
             return Response(
@@ -289,8 +292,9 @@ def add_item_to_cart(request,menu_id):
         cart_item.quantity += int(request.data.get('quantity', 1))
     else:
         cart_item.quantity = int(request.data.get('quantity',1))
-        cart_item.unit_price= menu_item.price
-        cart_item.price= cart_item.unit_price * cart_item.quantity
+
+    cart_item.unit_price= menu_item.price
+    cart_item.price= cart_item.unit_price * cart_item.quantity
     
     cart_item.save()
     return Response(CartSerializer(cart_item).data, status=status.HTTP_201_CREATED)
@@ -356,9 +360,9 @@ def orders(request):
                     menuitem=item.menuitem,
                     quantity=item.quantity,
                     unit_price=item.unit_price,
-                    price = item.price * item.quantity
+                    price = item.price  # already unit_price * quantity
                 )
-                item_price = item.price * item.quantity
+                item_price = item.price
                 total_price += item_price
             
             
