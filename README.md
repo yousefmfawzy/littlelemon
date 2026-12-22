@@ -66,4 +66,4 @@ The project uses two groups, `manager` and `delivery-crew`. Create them in the a
 python manage.py test
 ```
 
-They cover the booking form, the pages, the models, cart and order totals, and the role checks.
+They cover the booking form, the pages, the models, cart and order totals, wrong input, and the role checks.

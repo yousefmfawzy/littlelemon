@@ -12,6 +12,9 @@ from .serializers                   import CartSerializer , OrderSerializer , Or
 from django_filters.rest_framework  import DjangoFilterBackend
 from django.shortcuts               import get_object_or_404
 from restaurant.forms import BookingForm
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import ProtectedError
 from django.http import Http404
 
 
@@ -127,6 +130,11 @@ def categories(request):
                     {"message": f"Category '{slug}' deleted successfully."},
                     status=status.HTTP_200_OK
                 )
+            except ProtectedError:
+                return Response(
+                    {"error": "This category still has menu items. Move or delete them first."},
+                    status=status.HTTP_409_CONFLICT
+                )
             except Category.DoesNotExist:
                 return Response(
                     {"error": "Category not found."},
@@ -192,7 +200,7 @@ def  manager_group(request):
 # List all menu items (No authentication required) 
 # + add new item (authentication required)
 class menuItem(ListAPIView):
-    queryset= Menu.objects.all()
+    queryset= Menu.objects.order_by('id')
     serializer_class = MenuItemSerializer
     permission_classes=[AllowAny]
     lookup_field='title'
@@ -223,7 +231,7 @@ class singlemenuItemlistview(RetrieveUpdateAPIView):
      # This method ensures you are getting the MenuItem based on the 'id' in the URL 
     def get_object(self):
         id = self.kwargs.get("id")
-        return (Menu.objects.get(id=id))
+        return get_object_or_404(Menu, id=id)
 
 # Override PUT to handle update logic for 'manager' group
     def update(self, request, *args, **kwargs):
@@ -257,7 +265,7 @@ class singlemenuItemlistview(RetrieveUpdateAPIView):
                     {"detail": "Only managers can delete items."},
                     status=status.HTTP_403_FORBIDDEN
                 )
-        except Menu.DoesNotExist:
+        except Http404:
             return Response(
                 {"error": "The requested menu item does not exist."},
                 status=status.HTTP_404_NOT_FOUND
@@ -283,19 +291,26 @@ def add_item_to_cart(request,menu_id):
         return Response({"error": "Menu item not found"}, status=status.HTTP_404_NOT_FOUND)
     
     user = request.user
-    
-        # Check if the item already exists in the cart for this user
-    cart_item, created=Cart.objects.get_or_create(user=user,menuitem=menu_item)
 
-    # If the item already exists in the cart, update the quantity
-    if not created:
-        cart_item.quantity += int(request.data.get('quantity', 1))
-    else:
-        cart_item.quantity = int(request.data.get('quantity',1))
+    try:
+        quantity = int(request.data.get('quantity', 1))
+    except (TypeError, ValueError):
+        quantity = 0
+    if quantity < 1:
+        return Response({"error": "quantity must be a whole number of 1 or more."}, status=status.HTTP_400_BAD_REQUEST)
 
+    # If the item already exists in the cart, add to its quantity
+    cart_item = Cart.objects.filter(user=user, menuitem=menu_item).first()
+    if cart_item is None:
+        cart_item = Cart(user=user, menuitem=menu_item, quantity=0)
+    cart_item.quantity += quantity
     cart_item.unit_price= menu_item.price
     cart_item.price= cart_item.unit_price * cart_item.quantity
-    
+
+    try:
+        cart_item.clean_fields()  # the price field holds at most 9999.99
+    except ValidationError:
+        return Response({"error": "The quantity is too high."}, status=status.HTTP_400_BAD_REQUEST)
     cart_item.save()
     return Response(CartSerializer(cart_item).data, status=status.HTTP_201_CREATED)
     
@@ -436,12 +451,11 @@ class manage_order(RetrieveUpdateAPIView):
             if order.delivery_crew != user:
                 return Response({'error': 'You are not assigned to this order.'}, status=status.HTTP_403_FORBIDDEN)
 
-            try:
-                order.status = int(order_status)
-                order.save()
-                return Response({"message":f"order_status updated successfully to {order.status} for order ID {order.id}"})
-            except ValueError: 
-                return Response({'error': 'Order status must be a valid integer (0 or 1).'}, status=status.HTTP_403_FORBIDDEN)
+            if str(order_status) not in ('0', '1'):
+                return Response({'error': 'Order status must be 0 or 1.'}, status=status.HTTP_400_BAD_REQUEST)
+            order.status = int(order_status)
+            order.save()
+            return Response({"message":f"order_status updated successfully to {order.status} for order ID {order.id}"})
         else:
             return Response({"message":"patch for delivery_crew to update order_status, and for managers to assign delivery to orders "})       
         
@@ -546,6 +560,8 @@ class manage_order(RetrieveUpdateAPIView):
                 quantity = int(quantity)
             except ValueError:
                 return Response({"error": "Invalid item IDs or quantity. They must be integers."}, status=status.HTTP_400_BAD_REQUEST)
+            if quantity < 1:
+                return Response({"error": "quantity must be 1 or more."}, status=status.HTTP_400_BAD_REQUEST)
 
             # Get the old item
             old_item = OrderItem.objects.filter(order=order, menuitem_id=old_menuitem_id).first()
@@ -558,17 +574,22 @@ class manage_order(RetrieveUpdateAPIView):
             # Fetch the new menu item
             new_menu_item = get_object_or_404(Menu, id=new_item_id)
 
-            # Delete the old item
-            old_item.delete()
+            if new_item_id != old_menuitem_id and OrderItem.objects.filter(order=order, menuitem=new_menu_item).exists():
+                return Response({"error": "The new item is already in this order."}, status=status.HTTP_400_BAD_REQUEST)
 
-            # Add the new item to the order
-            new_item = OrderItem.objects.create(
+            new_item = OrderItem(
                 order=order,
                 menuitem=new_menu_item,
                 quantity=quantity,
                 unit_price=new_menu_item.price,
                 price=new_menu_item.price * quantity,
             )
+            new_item.clean_fields()
+
+            # Swap the items together, so a failure keeps the old one
+            with transaction.atomic():
+                old_item.delete()
+                new_item.save()
 
             # Recalculate the total price of the order
             total_price = sum(item.price for item in OrderItem.objects.filter(order=order))
@@ -588,6 +609,12 @@ class manage_order(RetrieveUpdateAPIView):
                 },
                 status=status.HTTP_200_OK,
             )
+
+        except Http404:
+            return Response({"error": "The order or the new menu item does not exist."}, status=status.HTTP_404_NOT_FOUND)
+
+        except ValidationError:
+            return Response({"error": "The quantity is too high."}, status=status.HTTP_400_BAD_REQUEST)
 
         except Order.DoesNotExist:
             return Response({"error": f"Order with ID {order_id} does not exist."}, status=status.HTTP_404_NOT_FOUND)

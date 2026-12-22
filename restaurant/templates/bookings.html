@@ -34,9 +34,8 @@
 {{ bookings|json_script:"bookings-data" }}
 <script>
   const bookings = JSON.parse(JSON.parse(document.getElementById('bookings-data').textContent))
-  console.log(bookings);
   const pretty_json = JSON.stringify(bookings,null,2)
-  document.getElementById('bookings').innerHTML = pretty_json
+  document.getElementById('bookings').textContent = pretty_json
 </script>
 {% endblock %}
 

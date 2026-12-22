@@ -18,16 +18,13 @@
                 {{ menu_item.title }}
             </h2>
             <p>
-                {{ menu_item.menu_item_description }}
-            </p>
-            <p>
-                Price: ${{ menu_item.price }}.00
+                Price: ${{ menu_item.price }}
             </p>
          </div>
          <!--End col-->
          <!--Begin col-->
          <div class="column">
-            <img src="/Final Assessment/littlelemon/restaurant/static/img/{{menu_item.name}}.jpg" alt="{{ menu_item.name}}" />
+            <img src="{% static 'img/menu_items/' %}{{ menu_item.title|urlencode }}.jpg" alt="{{ menu_item.title }}" onerror="this.hidden = true" />
         </div>
          <!--End col-->
       </div>

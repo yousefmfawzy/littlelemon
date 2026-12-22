@@ -52,9 +52,7 @@
 <script>
 
   const date = new Date()
-  document.getElementById('reservation_date').value = `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate().toString().padStart(2, "0")}`
-
-  console.log(document.getElementById('reservation_date').value)
+  document.getElementById('reservation_date').value = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, "0")}-${date.getDate().toString().padStart(2, "0")}`
   getBookings()
 
 
@@ -81,11 +79,14 @@
 
             const bookingsData = JSON.parse(data.data);
             let reserved_slots = [];
-            let bookings = '';
+            const bookings = document.getElementById('bookings');
+            bookings.textContent = bookingsData.length ? '' : 'No bookings';
 
             for (const item of bookingsData) {
                 reserved_slots.push(item.fields.reservation_slot);
-                bookings += `<p>${item.fields.first_name} - ${formatTime(item.fields.reservation_slot)}</p>`;
+                const line = document.createElement('p');
+                line.textContent = `${item.fields.first_name} - ${formatTime(item.fields.reservation_slot)}`;
+                bookings.append(line);
             }
 
             let slot_options = '<option value="0" disabled>Select time</option>';
@@ -99,7 +100,6 @@
             }
 
             document.getElementById('reservation_slot').innerHTML = slot_options;
-            document.getElementById('bookings').innerHTML = bookings || 'No bookings';
         })
         
 }
